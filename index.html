@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>실시간 교실 대결 허브 (Classroom Live Battle Hub)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #ec4899 100%);
+      min-height: 100vh;
+      margin: 0;
+      padding: 0;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* 부드러운 등장 애니메이션 */
+    .fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 순위표 행 추가 애니메이션 */
+    .row-pop {
+      animation: rowPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    @keyframes rowPop {
+      0% { opacity: 0; transform: scale(0.96); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* 토스트 알림 */
+    #toastContainer {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      width: max-content;
+      max-width: 92vw;
+    }
+    .toast-item {
+      padding: 12px 20px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #ffffff;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    /* 학생 iframe 영역 전체 채우기 */
+    .student-shell {
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: #f8fafc;
+    }
+    .game-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background-color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <!-- 알림 토스트 컨테이너 -->
+  <div id="toastContainer"></div>
+
+  <!-- 1. 역할 선택 메인 화면 -->
+  <section id="roleSelectScreen" class="min-h-screen w-full flex flex-col items-center justify-center p-4 md:p-8 fade-in">
+    <div class="w-full max-w-5xl bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border-4 border-white/80 p-6 md:p-12">
+      <div class="text-center mb-8 md:mb-10">
+        <span class="inline-block bg-indigo-100 text-indigo-700 font-black text-xs md:text-sm px-4 py-1.5 rounded-full mb-3 tracking-wide">
+          CLASSROOM LIVE BATTLE HUB
+        </span>
+        <h1 class="text-3xl sm:text-5xl md:text-6xl font-black text-slate-900 tracking-tight leading-tight">
+          실시간 <span class="text-indigo-600">교실 대결 허브</span>
+        </h1>
+        <p class="mt-3 text-base sm:text-xl text-slate-600 font-semibold">
+          Vercel에 배포한 어떤 웹 게임이든 URL만 넣으면 QR 입장 · 실시간 순위표가 완성됩니다!
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8">
+        <!-- 교사용 허브 시작 -->
+        <button type="button" id="btnStartTeacher"
+          class="group bg-gradient-to-br from-indigo-50 to-white border-4 border-indigo-200 hover:border-indigo-600 rounded-3xl p-8 md:p-10 text-left shadow-lg hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between">
+          <div>
+            <div class="text-5xl md:text-6xl mb-4">🧑‍🏫</div>
+            <h2 class="text-2xl md:text-3xl font-black text-indigo-700 mb-2">교사용 허브 시작</h2>
+            <p class="text-slate-600 font-medium text-sm md:text-base leading-relaxed">
+              게임 URL 등록 · 4자리 방 코드 및 QR 코드 자동 생성 · 교실 대형 화면 실시간 순위표 관리
+            </p>
+          </div>
+          <div class="mt-6 inline-flex items-center font-extrabold text-indigo-600 group-hover:translate-x-1 transition">
+            대결판 열기 →
+          </div>
+        </button>
+
+        <!-- 학생 방 코드로 입장 -->
+        <button type="button" id="btnStartStudent"
+          class="group bg-gradient-to-br from-pink-50 to-white border-4 border-pink-200 hover:border-pink-600 rounded-3xl p-8 md:p-10 text-left shadow-lg hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between">
+          <div>
+            <div class="text-5xl md:text-6xl mb-4">📱</div>
+            <h2 class="text-2xl md:text-3xl font-black text-pink-600 mb-2">학생 방 코드로 입장</h2>
+            <p class="text-slate-600 font-medium text-sm md:text-base leading-relaxed">
+              선생님 화면의 4자리 방 코드와 닉네임(학번+이름)을 입력하고 스마트폰으로 즉시 대결 참여
+            </p>
+          </div>
+          <div class="mt-6 inline-flex items-center font-extrabold text-pink-600 group-hover:translate-x-1 transition">
+            입장하기 →
+          </div>
+        </button>
+      </div>
+
+      <div class="mt-8 text-center text-xs md:text-sm text-slate-500 font-semibold">
+        💡 학생들이 QR 코드를 스캔하면 방 코드가 자동 입력되어 학생 입장 화면으로 바로 연결됩니다.
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 교사용 대결판 화면 (와이드 레이아웃) -->
+  <section id="teacherScreen" class="hidden min-h-screen w-full flex-col p-3 md:p-5 lg:p-6 gap-4 fade-in">
+    <!-- 상단 헤더 -->
+    <header class="w-full bg-white/95 rounded-2xl shadow-lg px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <button type="button" id="teacherHomeBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black px-3 py-2 rounded-xl text-sm transition">
+          ← 처음으로
+        </button>
+        <div>
+          <h1 class="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2">
+            <span>🏆 실시간 교실 대결판</span>
+            <span id="teacherStatusBadge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">연결 대기</span>
+          </h1>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="openGuideModalBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold px-4 py-2 rounded-xl text-sm md:text-base transition">
+          🔌 게임 연동 코드 보기
+        </button>
+        <button type="button" id="teacherCopyGameUrlBtn" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-extrabold px-4 py-2 rounded-xl text-sm md:text-base transition">
+          📋 현재 게임 주소 복사
+        </button>
+        <button type="button" id="teacherResetBtn" class="bg-rose-500 hover:bg-rose-600 text-white font-extrabold px-4 py-2 rounded-xl text-sm md:text-base shadow transition">
+          🗑️ 기록 초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 2단 레이아웃 -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 min-h-[calc(100vh-110px)]">
+      <!-- 좌측: 방 설정 & QR 코드 -->
+      <aside class="lg:col-span-4 xl:col-span-4 flex flex-col gap-4">
+        <!-- 방 코드 & QR 카드 -->
+        <div class="bg-white/95 rounded-3xl shadow-xl p-5 flex flex-col items-center text-center border-2 border-white">
+          <div class="w-full flex items-center justify-between mb-3">
+            <span class="text-sm font-extrabold text-slate-500">학생 입장 방 코드</span>
+            <span id="teacherRoomCodeBadge" class="bg-indigo-600 text-white font-black text-2xl md:text-3xl px-5 py-1 rounded-2xl tracking-widest shadow">----</span>
+          </div>
+
+          <div id="teacherQrContainer" class="p-3 bg-white rounded-2xl border-4 border-dashed border-indigo-200 flex items-center justify-center my-2 min-h-[200px] min-w-[200px]"></div>
+
+          <div id="teacherJoinUrlDisplay" class="w-full bg-slate-100 text-slate-600 text-xs font-mono p-2.5 rounded-xl break-all mt-2 mb-3"></div>
+
+          <div class="w-full grid grid-cols-2 gap-2">
+            <button type="button" id="teacherCopyJoinLinkBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-2.5 rounded-xl text-sm shadow transition">
+              🔗 입장 링크 복사
+            </button>
+            <button type="button" id="teacherBigQrBtn" class="bg-slate-800 hover:bg-slate-900 text-white font-extrabold py-2.5 rounded-xl text-sm shadow transition">
+              🔍 QR 크게 보기
+            </button>
+          </div>
+        </div>
+
+        <!-- 게임 URL / 설정 카드 -->
+        <div class="bg-white/95 rounded-3xl shadow-xl p-5 border-2 border-white flex flex-col gap-3">
+          <h2 class="text-lg font-black text-slate-800">🎯 대결 게임 설정</h2>
+
+          <div>
+            <label for="cfgRoomTitle" class="block text-xs font-extrabold text-slate-500 mb-1">방 제목 (활동 이름)</label>
+            <input type="text" id="cfgRoomTitle" value="오늘의 실시간 대결" placeholder="예: 위&아래 숫자 맞추기"
+              class="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 font-bold text-slate-800 outline-none" />
+          </div>
+
+          <div>
+            <label for="cfgGameUrl" class="block text-xs font-extrabold text-slate-500 mb-1">게임 URL (Vercel 배포 주소)</label>
+            <input type="url" id="cfgGameUrl" placeholder="https://my-game.vercel.app"
+              class="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 font-semibold text-sm text-slate-800 outline-none" />
+          </div>
+
+          <div>
+            <label for="cfgSortOrder" class="block text-xs font-extrabold text-slate-500 mb-1">점수 정렬 기준</label>
+            <select id="cfgSortOrder" class="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 font-bold text-slate-800 bg-white outline-none">
+              <option value="asc">낮은 숫자 우선 (예: 시도 횟수, 기록 초)</option>
+              <option value="desc">높은 숫자 우선 (예: 퀴즈 점수, 정답 개수)</option>
+            </select>
+          </div>
+
+          <button type="button" id="applyRoomConfigBtn" class="mt-1 w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-95 text-white font-black text-lg py-3 rounded-2xl shadow-lg transition">
+            🚀 방 열기 / URL 적용
+          </button>
+        </div>
+      </aside>
+
+      <!-- 우측: 실시간 순위표 (리더보드) -->
+      <main class="lg:col-span-8 xl:col-span-8 bg-white/95 rounded-3xl shadow-xl p-5 md:p-6 border-2 border-white flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-slate-100 mb-4">
+          <div>
+            <h2 id="teacherLeaderboardTitle" class="text-2xl md:text-3xl font-black text-slate-900">오늘의 실시간 대결</h2>
+            <p id="teacherSortHint" class="text-sm font-bold text-indigo-600 mt-0.5">정렬 기준: 낮은 숫자 우선</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="teacherPlayerCount" class="bg-indigo-100 text-indigo-700 font-black px-4 py-2 rounded-full text-sm md:text-base">
+              제출 0명
+            </span>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-auto max-h-[calc(100vh-240px)]">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-100 z-10">
+              <tr class="text-slate-600 text-sm md:text-base font-black">
+                <th class="py-3.5 px-4 rounded-l-2xl text-center w-24">순위</th>
+                <th class="py-3.5 px-4">닉네임 (학번+이름)</th>
+                <th class="py-3.5 px-4 text-center">기록 (점수/횟수)</th>
+                <th class="py-3.5 px-4 text-center">소요 시간</th>
+                <th class="py-3.5 px-4 rounded-r-2xl text-center">제출 시각</th>
+              </tr>
+            </thead>
+            <tbody id="teacherLeaderboardBody" class="divide-y divide-slate-100 text-base md:text-xl font-bold">
+              <tr>
+                <td colspan="5" class="py-20 text-center text-slate-400 font-bold text-lg">
+                  아직 제출된 기록이 없습니다. 학생들이 QR 코드로 입장해 기록을 제출하면 여기에 실시간으로 표시됩니다!
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- 3-A. 학생 입장 화면 -->
+  <section id="studentJoinScreen" class="hidden min-h-screen w-full items-center justify-center p-4 fade-in">
+    <div class="w-full max-w-md bg-white/95 rounded-3xl shadow-2xl border-4 border-white p-6 md:p-8 flex flex-col gap-5">
+      <div class="text-center">
+        <div class="text-5xl mb-2">📱</div>
+        <h1 class="text-3xl font-black text-slate-900">학생 대결 입장</h1>
+        <p id="studentJoinSubtitle" class="text-slate-500 font-semibold mt-1 text-sm md:text-base">
+          방 코드와 닉네임(학번+이름)을 입력하세요
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <div>
+          <label for="studentRoomInput" class="block text-sm font-extrabold text-slate-700 mb-1">방 코드 (4자리)</label>
+          <input type="text" id="studentRoomInput" maxlength="6" placeholder="예: 1234"
+            class="w-full border-4 border-indigo-200 focus:border-indigo-500 rounded-2xl px-4 py-3 text-center text-2xl font-black tracking-widest outline-none" />
+        </div>
+
+        <div>
+          <label for="studentNameInput" class="block text-sm font-extrabold text-slate-700 mb-1">닉네임 (학번 + 이름)</label>
+          <input type="text" id="studentNameInput" maxlength="20" placeholder="예: 10101 홍길동"
+            class="w-full border-4 border-pink-200 focus:border-pink-500 rounded-2xl px-4 py-3 text-center text-2xl font-black outline-none" />
+        </div>
+
+        <button type="button" id="studentEnterBtn" class="w-full bg-gradient-to-r from-indigo-600 to-pink-500 hover:opacity-95 text-white font-black text-xl py-4 rounded-2xl shadow-lg active:scale-95 transition">
+          🚀 입장하기
+        </button>
+
+        <button type="button" id="studentBackHomeBtn" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-sm transition">
+          ← 처음으로 돌아가기
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3-B. 학생용 게임 실행 화면 (얇은 상단 헤더 + 전체 화면 iframe) -->
+  <section id="studentGameScreen" class="hidden student-shell w-full">
+    <header class="w-full bg-slate-900 text-white px-3 py-2 flex items-center justify-between gap-2 shrink-0 shadow-md z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="studentHeaderRoom" class="bg-indigo-600 text-white text-xs font-black px-2 py-1 rounded-lg shrink-0">방 ----</span>
+        <span id="studentHeaderName" class="font-extrabold text-sm truncate">학생</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="openManualScoreBtn" class="bg-emerald-500 hover:bg-emerald-600 text-white font-black text-xs sm:text-sm px-3 py-1.5 rounded-lg shadow transition">
+          📝 기록 제출
+        </button>
+        <button type="button" id="openStudentRankBtn" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-black text-xs sm:text-sm px-3 py-1.5 rounded-lg shadow transition">
+          🏆 순위 보기
+        </button>
+      </div>
+    </header>
+
+    <!-- iframe 안내(URL 미등록 시) -->
+    <div id="studentEmptyUrlNotice" class="hidden flex-1 flex-col items-center justify-center p-6 text-center bg-slate-50">
+      <div class="text-6xl mb-4">⏳</div>
+      <h2 class="text-2xl font-black text-slate-800 mb-2">선생님이 게임을 준비 중입니다</h2>
+      <p class="text-slate-500 font-semibold max-w-sm">
+        선생님이 대결 게임 URL을 등록하면 이 화면에 자동으로 게임이 열립니다.
+      </p>
+    </div>
+
+    <!-- 게임 iframe -->
+    <iframe id="studentGameIframe" class="game-frame" allow="autoplay; fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>
+  </section>
+
+  <!-- 모달: 수동 기록 제출 -->
+  <div id="manualScoreModal" class="fixed inset-0 bg-slate-900/65 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl fade-in">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-xl font-black text-slate-900">📝 기록 직접 제출</h2>
+        <button type="button" id="closeManualScoreBtn" class="text-slate-400 hover:text-slate-700 font-black text-xl">✕</button>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <div>
+          <label for="manualScoreInput" class="block text-sm font-extrabold text-slate-700 mb-1">기록 (점수 또는 시도 횟수 숫자)</label>
+          <input type="number" id="manualScoreInput" step="any" placeholder="예: 5"
+            class="w-full border-2 border-indigo-300 focus:border-indigo-600 rounded-xl px-4 py-3 text-2xl font-black text-center outline-none" />
+        </div>
+        <div>
+          <label for="manualLabelInput" class="block text-sm font-extrabold text-slate-700 mb-1">표시 문구 (선택, 예: 5회, 90점)</label>
+          <input type="text" id="manualLabelInput" placeholder="비워두면 숫자만 표시"
+            class="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-4 py-2.5 font-bold text-center outline-none" />
+        </div>
+        <div>
+          <label for="manualTimeInput" class="block text-sm font-extrabold text-slate-700 mb-1">소요 시간(초, 선택)</label>
+          <input type="number" id="manualTimeInput" step="0.1" placeholder="예: 12.5"
+            class="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-4 py-2.5 font-bold text-center outline-none" />
+        </div>
+
+        <button type="button" id="submitManualScoreBtn" class="mt-2 w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black text-lg py-3 rounded-xl shadow transition">
+          ✅ 순위표에 제출하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 학생용 실시간 순위 보기 -->
+  <div id="studentRankModal" class="fixed inset-0 bg-slate-900/65 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-3xl p-5 max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl fade-in">
+      <div class="flex justify-between items-center pb-3 border-b mb-3">
+        <h2 class="text-xl font-black text-slate-900">🏆 실시간 순위표</h2>
+        <button type="button" id="closeStudentRankBtn" class="text-slate-400 hover:text-slate-700 font-black text-xl">✕</button>
+      </div>
+      <div class="flex-1 overflow-y-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="sticky top-0 bg-slate-100">
+            <tr class="text-slate-600 text-xs font-black">
+              <th class="py-2.5 px-2 text-center w-14">순위</th>
+              <th class="py-2.5 px-2">닉네임</th>
+              <th class="py-2.5 px-2 text-center">기록</th>
+              <th class="py-2.5 px-2 text-center">시간</th>
+            </tr>
+          </thead>
+          <tbody id="studentRankBody" class="divide-y divide-slate-100 text-sm font-bold"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 교사용 게임 연동 코드 가이드 -->
+  <div id="guideModal" class="fixed inset-0 bg-slate-900/65 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-2xl fade-in">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-2xl font-black text-slate-900">🔌 기존 게임 자동 집계 연동 코드</h2>
+        <button type="button" id="closeGuideModalBtn" class="text-slate-400 hover:text-slate-700 font-black text-xl">✕</button>
+      </div>
+      <p class="text-sm text-slate-600 font-semibold mb-4 leading-relaxed">
+        Vercel에 배포된 기존 웹 게임의 <strong>정답/게임 종료 시점</strong>에 아래 3줄의 JavaScript 코드를 붙여넣으면, 학생이 별도로 버튼을 누르지 않아도 이 허브의 실시간 순위표로 자동 집계됩니다.
+      </p>
+
+      <pre id="snippetCode" class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs md:text-sm overflow-x-auto font-mono leading-relaxed mb-4">// 정답을 맞추거나 게임이 끝났을 때 실행하세요
+window.parent.postMessage({
+  type: 'BATTLE_SCORE',
+  score: 5,        // 점수 또는 시도 횟수 (숫자)
+  timeSec: 12.4,   // 소요 시간(초) - 선택
+  label: '5회'     // 순위표에 표시할 문구 - 선택
+}, '*');</pre>
+
+      <div class="flex justify-end gap-2">
+        <button type="button" id="copySnippetBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-black px-5 py-2.5 rounded-xl shadow transition">
+          📋 연동 코드 복사
+        </button>
+        <button type="button" id="okGuideModalBtn" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold px-5 py-2.5 rounded-xl transition">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 교사용 QR 코드 크게 보기 -->
+  <div id="bigQrModal" class="fixed inset-0 bg-slate-900/80 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl fade-in">
+      <h2 class="text-2xl font-black text-slate-900 mb-1">📲 QR 코드를 스캔하세요!</h2>
+      <p class="text-slate-500 font-bold mb-4">방 코드: <span id="bigQrRoomCode" class="text-indigo-600 text-2xl font-black tracking-widest"></span></p>
+      <div id="bigQrContainer" class="flex justify-center p-4 bg-white rounded-2xl border-4 border-indigo-200 mb-5"></div>
+      <button type="button" id="closeBigQrBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-3 rounded-xl text-lg transition">
+        닫기
+      </button>
+    </div>
+  </div>
+
+  <!-- Firebase & 앱 로직 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, addDoc, onSnapshot, collection, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Firestore 경로 헬퍼 (문서는 짝수 세그먼트, 컬렉션은 홀수 세그먼트)
+    const getRoomDocRef = (code) => doc(db, 'artifacts', appId, 'public', 'data', 'battle_rooms', String(code));
+    const getScoresColRef = (code) => collection(db, 'artifacts', appId, 'public', 'data', 'battle_rooms', String(code), 'scores');
+
+    // ========================
+    // 1. 공통 유틸 & 토스트
+    // ========================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const item = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-800';
+      item.className = `toast-item ${bg}`;
+      item.textContent = message;
+      container.appendChild(item);
+      setTimeout(() => {
+        item.style.opacity = '0';
+        item.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => item.remove(), 250);
+      }, 2600);
+    }
+
+    function copyText(text, successMsg = '복사되었습니다!') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('복사에 실패했습니다.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function formatTimeStr(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts);
+      return d.toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function renderQR(containerId, text, size = 185) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(el, {
+          text,
+          width: size,
+          height: size,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      } else {
+        const img = document.createElement('img');
+        img.src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(text)}`;
+        img.alt = 'QR 코드';
+        img.className = 'rounded-lg';
+        el.appendChild(img);
+      }
+    }
+
+    // ========================
+    // 2. Firebase 초기화
+    // ========================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'classroom-battle-hub';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          showToast('오프라인 미리보기 모드로 실행 중입니다.', 'info');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        showToast('실시간 서버 연결에 실패했습니다.', 'error');
+      }
+    }
+
+    // ========================
+    // 3. 화면 전환
+    // ========================
+    const roleSelectScreen = document.getElementById('roleSelectScreen');
+    const teacherScreen = document.getElementById('teacherScreen');
+    const studentJoinScreen = document.getElementById('studentJoinScreen');
+    const studentGameScreen = document.getElementById('studentGameScreen');
+
+    function showScreen(target) {
+      [roleSelectScreen, teacherScreen, studentJoinScreen, studentGameScreen].forEach((el) => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+      target.classList.remove('hidden');
+      if (target === studentGameScreen) {
+        target.style.display = 'flex';
+      } else {
+        target.classList.add('flex');
+        target.style.display = '';
+      }
+    }
+
+    // ========================
+    // 4. 교사용 허브 상태 및 로직
+    // ========================
+    let tRoomCode = '';
+    let tSortOrder = 'asc';
+    let tGameUrl = '';
+    let unsubTeacherScores = null;
+
+    function makeRoomCode() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function updateTeacherQrAndLinks(code) {
+      const joinUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      document.getElementById('teacherRoomCodeBadge').textContent = code;
+      document.getElementById('bigQrRoomCode').textContent = code;
+      document.getElementById('teacherJoinUrlDisplay').textContent = joinUrl;
+      renderQR('teacherQrContainer', joinUrl, 190);
+      renderQR('bigQrContainer', joinUrl, 280);
+    }
+
+    function sortScores(list, sortOrder) {
+      return [...list].sort((a, b) => {
+        const sA = Number(a.score) || 0;
+        const sB = Number(b.score) || 0;
+        if (sA !== sB) return sortOrder === 'asc' ? sA - sB : sB - sA;
+        const tA = Number(a.timeSec) || 999999;
+        const tB = Number(b.timeSec) || 999999;
+        if (tA !== tB) return tA - tB;
+        return (a.submittedAt || 0) - (b.submittedAt || 0);
+      });
+    }
+
+    function renderLeaderboardRows(tbodyId, list, sortOrder, isCompact = false) {
+      const tbody = document.getElementById(tbodyId);
+      const sorted = sortScores(list, sortOrder);
+
+      if (sorted.length === 0) {
+        const cols = isCompact ? 4 : 5;
+        tbody.innerHTML = `<tr><td colspan="${cols}" class="py-16 text-center text-slate-400 font-bold">아직 제출된 기록이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sorted.map((item, idx) => {
+        let rankHtml = `<span class="text-slate-600">${idx + 1}</span>`;
+        let rowBg = '';
+        if (idx === 0) {
+          rankHtml = '<span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-amber-300 text-amber-950 font-black shadow-sm">🥇 1위</span>';
+          rowBg = 'bg-amber-50/70';
+        } else if (idx === 1) {
+          rankHtml = '<span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-slate-300 text-slate-900 font-black shadow-sm">🥈 2위</span>';
+          rowBg = 'bg-slate-50';
+        } else if (idx === 2) {
+          rankHtml = '<span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-orange-300 text-orange-950 font-black shadow-sm">🥉 3위</span>';
+          rowBg = 'bg-orange-50/60';
+        }
+
+        const displayScore = item.label ? escapeHtml(item.label) : escapeHtml(item.score);
+        const timeText = item.timeSec ? `${Number(item.timeSec).toFixed(1)}초` : '-';
+
+        if (isCompact) {
+          return `
+            <tr class="${rowBg}">
+              <td class="py-2.5 px-2 text-center">${rankHtml}</td>
+              <td class="py-2.5 px-2">${escapeHtml(item.nickname)}</td>
+              <td class="py-2.5 px-2 text-center text-indigo-700 font-black">${displayScore}</td>
+              <td class="py-2.5 px-2 text-center text-slate-500">${timeText}</td>
+            </tr>
+          `;
+        }
+
+        return `
+          <tr class="row-pop ${rowBg}">
+            <td class="py-3.5 px-4 text-center">${rankHtml}</td>
+            <td class="py-3.5 px-4 text-slate-900">${escapeHtml(item.nickname)}</td>
+            <td class="py-3.5 px-4 text-center text-indigo-700 font-black text-xl">${displayScore}</td>
+            <td class="py-3.5 px-4 text-center text-slate-600">${timeText}</td>
+            <td class="py-3.5 px-4 text-center text-slate-400 text-sm font-semibold">${formatTimeStr(item.submittedAt)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function listenTeacherScores() {
+      if (!db || !currentUser || !tRoomCode) return;
+      if (unsubTeacherScores) unsubTeacherScores();
+      unsubTeacherScores = onSnapshot(getScoresColRef(tRoomCode), (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        document.getElementById('teacherPlayerCount').textContent = `제출 ${list.length}명`;
+        renderLeaderboardRows('teacherLeaderboardBody', list, tSortOrder, false);
+      }, (err) => {
+        console.error('Scores listener error:', err);
+        showToast('순위표 동기화 중 오류가 발생했습니다.', 'error');
+      });
+    }
+
+    async function applyTeacherRoomConfig() {
+      const title = document.getElementById('cfgRoomTitle').value.trim() || '실시간 교실 대결';
+      const gameUrl = document.getElementById('cfgGameUrl').value.trim();
+      const sortOrder = document.getElementById('cfgSortOrder').value;
+
+      tGameUrl = gameUrl;
+      tSortOrder = sortOrder;
+
+      document.getElementById('teacherLeaderboardTitle').textContent = title;
+      document.getElementById('teacherSortHint').textContent = `정렬 기준: ${sortOrder === 'asc' ? '낮은 숫자 우선 (시도 횟수 등)' : '높은 숫자 우선 (점수 등)'}`;
+
+      if (!db || !currentUser) {
+        showToast('설정이 화면에 적용되었습니다 (오프라인 모드).', 'info');
+        return;
+      }
+
+      try {
+        await setDoc(getRoomDocRef(tRoomCode), {
+          title,
+          gameUrl,
+          sortOrder,
+          updatedAt: Date.now()
+        }, { merge: true });
+        document.getElementById('teacherStatusBadge').textContent = '실시간 LIVE';
+        showToast('방 설정과 게임 URL이 적용되었습니다!', 'success');
+        listenTeacherScores();
+      } catch (err) {
+        console.error('Room save error:', err);
+        showToast('방 설정 저장에 실패했습니다.', 'error');
+      }
+    }
+
+    document.getElementById('btnStartTeacher').addEventListener('click', () => {
+      tRoomCode = makeRoomCode();
+      updateTeacherQrAndLinks(tRoomCode);
+      showScreen(teacherScreen);
+      applyTeacherRoomConfig();
+    });
+
+    document.getElementById('teacherHomeBtn').addEventListener('click', () => showScreen(roleSelectScreen));
+    document.getElementById('applyRoomConfigBtn').addEventListener('click', applyTeacherRoomConfig);
+
+    document.getElementById('teacherCopyJoinLinkBtn').addEventListener('click', () => {
+      copyText(document.getElementById('teacherJoinUrlDisplay').textContent, '학생 입장 링크가 복사되었습니다!');
+    });
+
+    document.getElementById('teacherCopyGameUrlBtn').addEventListener('click', () => {
+      const url = document.getElementById('cfgGameUrl').value.trim();
+      if (!url) {
+        showToast('먼저 게임 URL을 입력해 주세요.', 'error');
+        return;
+      }
+      copyText(url, '현재 게임 주소가 복사되었습니다!');
+    });
+
+    document.getElementById('teacherResetBtn').addEventListener('click', async () => {
+      if (!db || !currentUser || !tRoomCode) return;
+      try {
+        const snap = await getDocs(getScoresColRef(tRoomCode));
+        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+        showToast('모든 기록이 초기화되었습니다.', 'success');
+      } catch (err) {
+        console.error('Reset error:', err);
+        showToast('기록 초기화 중 오류가 발생했습니다.', 'error');
+      }
+    });
+
+    // 교사용 모달 제어
+    document.getElementById('teacherBigQrBtn').addEventListener('click', () => {
+      document.getElementById('bigQrModal').classList.replace('hidden', 'flex');
+    });
+    document.getElementById('closeBigQrBtn').addEventListener('click', () => {
+      document.getElementById('bigQrModal').classList.replace('flex', 'hidden');
+    });
+    document.getElementById('openGuideModalBtn').addEventListener('click', () => {
+      document.getElementById('guideModal').classList.replace('hidden', 'flex');
+    });
+    document.getElementById('closeGuideModalBtn').addEventListener('click', () => {
+      document.getElementById('guideModal').classList.replace('flex', 'hidden');
+    });
+    document.getElementById('okGuideModalBtn').addEventListener('click', () => {
+      document.getElementById('guideModal').classList.replace('flex', 'hidden');
+    });
+    document.getElementById('copySnippetBtn').addEventListener('click', () => {
+      copyText(document.getElementById('snippetCode').textContent, '연동 코드가 복사되었습니다!');
+    });
+
+    // ========================
+    // 5. 학생용 상태 및 로직
+    // ========================
+    let sRoomCode = '';
+    let sNickname = '';
+    let sSortOrder = 'asc';
+    let sStartTime = Date.now();
+    let unsubStudentRoom = null;
+    let unsubStudentScores = null;
+
+    document.getElementById('btnStartStudent').addEventListener('click', () => {
+      showScreen(studentJoinScreen);
+    });
+    document.getElementById('studentBackHomeBtn').addEventListener('click', () => {
+      showScreen(roleSelectScreen);
+    });
+
+    async function submitStudentScore({ score, timeSec, label }) {
+      const numScore = Number(score);
+      if (isNaN(numScore)) {
+        showToast('올바른 숫자 점수를 입력해 주세요.', 'error');
+        return;
+      }
+      const elapsed = timeSec !== undefined && timeSec !== '' && !isNaN(Number(timeSec))
+        ? Number(timeSec)
+        : Number(((Date.now() - sStartTime) / 1000).toFixed(1));
+
+      if (!db || !currentUser || !sRoomCode) {
+        showToast('오프라인 모드: 실제 서버에 저장되지 않았습니다.', 'info');
+        return;
+      }
+
+      try {
+        await addDoc(getScoresColRef(sRoomCode), {
+          nickname: sNickname,
+          score: numScore,
+          timeSec: elapsed,
+          label: label ? String(label).trim() : '',
+          submittedAt: Date.now()
+        });
+        showToast(`🎉 기록(${label || numScore})이 순위표에 제출되었습니다!`, 'success');
+      } catch (err) {
+        console.error('Submit score error:', err);
+        showToast('기록 제출에 실패했습니다.', 'error');
+      }
+    }
+
+    function updateStudentIframe(url) {
+      const iframe = document.getElementById('studentGameIframe');
+      const notice = document.getElementById('studentEmptyUrlNotice');
+      if (!url) {
+        iframe.classList.add('hidden');
+        iframe.src = 'about:blank';
+        notice.classList.remove('hidden');
+        notice.classList.add('flex');
+      } else {
+        notice.classList.add('hidden');
+        notice.classList.remove('flex');
+        iframe.classList.remove('hidden');
+        if (iframe.src !== url) {
+          iframe.src = url;
+          sStartTime = Date.now();
+        }
+      }
+    }
+
+    document.getElementById('studentEnterBtn').addEventListener('click', () => {
+      const code = document.getElementById('studentRoomInput').value.trim();
+      const name = document.getElementById('studentNameInput').value.trim();
+      if (!code || !name) {
+        showToast('방 코드와 닉네임을 모두 입력해 주세요.', 'error');
+        return;
+      }
+
+      sRoomCode = code;
+      sNickname = name;
+      sStartTime = Date.now();
+      document.getElementById('studentHeaderRoom').textContent = `방 ${code}`;
+      document.getElementById('studentHeaderName').textContent = name;
+
+      showScreen(studentGameScreen);
+
+      if (db && currentUser) {
+        if (unsubStudentRoom) unsubStudentRoom();
+        unsubStudentRoom = onSnapshot(getRoomDocRef(code), (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            sSortOrder = data.sortOrder || 'asc';
+            updateStudentIframe(data.gameUrl || '');
+          } else {
+            updateStudentIframe('');
+          }
+        }, (err) => console.error('Student room listen error:', err));
+
+        if (unsubStudentScores) unsubStudentScores();
+        unsubStudentScores = onSnapshot(getScoresColRef(code), (snap) => {
+          const list = [];
+          snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          renderLeaderboardRows('studentRankBody', list, sSortOrder, true);
+        }, (err) => console.error('Student scores listen error:', err));
+      } else {
+        updateStudentIframe('');
+      }
+    });
+
+    // iframe 자동 점수 연동 (postMessage 수신)
+    window.addEventListener('message', (event) => {
+      try {
+        const data = event.data;
+        if (!data || typeof data !== 'object' || data.type !== 'BATTLE_SCORE') return;
+        if (!sRoomCode || !sNickname) return;
+        submitStudentScore({
+          score: data.score,
+          timeSec: data.timeSec,
+          label: data.label
+        });
+      } catch (err) {
+        console.error('postMessage handling error:', err);
+      }
+    });
+
+    // 수동 기록 제출 모달
+    const manualScoreModal = document.getElementById('manualScoreModal');
+    document.getElementById('openManualScoreBtn').addEventListener('click', () => {
+      document.getElementById('manualScoreInput').value = '';
+      document.getElementById('manualLabelInput').value = '';
+      document.getElementById('manualTimeInput').value = '';
+      manualScoreModal.classList.replace('hidden', 'flex');
+    });
+    document.getElementById('closeManualScoreBtn').addEventListener('click', () => {
+      manualScoreModal.classList.replace('flex', 'hidden');
+    });
+    document.getElementById('submitManualScoreBtn').addEventListener('click', async () => {
+      const score = document.getElementById('manualScoreInput').value;
+      const label = document.getElementById('manualLabelInput').value;
+      const timeSec = document.getElementById('manualTimeInput').value;
+      if (score === '') {
+        showToast('점수 또는 횟수를 입력해 주세요.', 'error');
+        return;
+      }
+      await submitStudentScore({ score, timeSec, label });
+      manualScoreModal.classList.replace('flex', 'hidden');
+    });
+
+    // 학생 순위 보기 모달
+    const studentRankModal = document.getElementById('studentRankModal');
+    document.getElementById('openStudentRankBtn').addEventListener('click', () => {
+      studentRankModal.classList.replace('hidden', 'flex');
+    });
+    document.getElementById('closeStudentRankBtn').addEventListener('click', () => {
+      studentRankModal.classList.replace('flex', 'hidden');
+    });
+
+    // ========================
+    // 6. 앱 시작 및 ?room= 자동 분기
+    // ========================
+    (async () => {
+      await initFirebase();
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        document.getElementById('studentRoomInput').value = roomParam;
+        showScreen(studentJoinScreen);
+        document.getElementById('studentNameInput').focus();
+      } else {
+        showScreen(roleSelectScreen);
+      }
+    })();
+  </script>
+</body>
+</html>
